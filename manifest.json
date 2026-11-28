@@ -3,7 +3,7 @@
   "name": "FLAC Relay",
   "version": "1.0.0",
   "resources": ["search", "stream"],
-  "allowDownloads": 0,
+  "allowDownloads": 1,
   "settings": [
     {
       "key": "quality",

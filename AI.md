@@ -24,7 +24,7 @@ You are a senior systems engineer pair-programming with the user. Your role is t
   - `vercel.json` & `api/index.ts`: Serverless adapter for Vercel deployment.
 
 ### 🛡️ Critical Guardrails & Rules
-1. **Playback-Only Enforcement**: Any manifest returned by this addon (`/manifest.json` or `/u/:slug/manifest.json`) MUST include `"allowDownloads": 0`. BitChord relies on this flag for streaming mode. Never enable downloads.
+1. **Download capability**: Keep `"allowDownloads": 1` in the static and served music manifests. Whether a client can save a track depends on the resolved media format.
 2. **Provider Privacy**: Never expose raw upstream URLs, credentials, or private internal service names in public user-facing logs, manifests, or commit messages. Use clean, neutral labels (*Studio Lossless Source*, *Lossless Core Source*).
 3. **Cryptographic ID Signing**: Track IDs are signed with HMAC using `QOBUZ_ID_SECRET`. Never bypass signing or expose raw unverified upstream URLs to `/stream/:id`.
 4. **Sub-Second Latency**: The default `multi` racing strategy only queries verified, operational upstreams (Heisenberg and Arcod). Do not add dead or slow endpoints to the default racing pool without timeout guards.

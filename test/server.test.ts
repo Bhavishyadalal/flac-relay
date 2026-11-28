@@ -46,7 +46,7 @@ test('GET /manifest.json returns valid BitChord contract', async () => {
   const data = JSON.parse(res.payload);
   assert.equal(data.id, 'com.bitchord.qobuz');
   assert.deepEqual(data.resources, ['search', 'stream']);
-  assert.equal(data.allowDownloads, 0);
+  assert.equal(data.allowDownloads, 1);
   assert.ok(Array.isArray(data.settings));
 });
 
@@ -56,10 +56,10 @@ test('GET /u/:userSlug/manifest.json returns valid personal gateway manifest', a
   const data = JSON.parse(res.payload);
   assert.equal(data.id, 'com.bitchord.qobuz');
   assert.deepEqual(data.resources, ['search', 'stream']);
-  assert.equal(data.allowDownloads, 0);
+  assert.equal(data.allowDownloads, 1);
 });
 
-test('Isolated manifests (/a through /f) return valid playback-only manifests', async () => {
+test('Isolated manifests (/a through /f) advertise download support', async () => {
   const prefixes = ['/a', '/b', '/c', '/d', '/e', '/f'];
   for (const prefix of prefixes) {
     const res = await app.inject({ method: 'GET', url: `${prefix}/manifest.json` });
@@ -67,7 +67,7 @@ test('Isolated manifests (/a through /f) return valid playback-only manifests', 
     const data = JSON.parse(res.payload);
     assert.match(data.id, /^com\.bitchord\.qobuz\./);
     assert.deepEqual(data.resources, ['search', 'stream']);
-    assert.equal(data.allowDownloads, 0);
+    assert.equal(data.allowDownloads, 1);
   }
 });
 

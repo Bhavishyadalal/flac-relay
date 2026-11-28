@@ -42,13 +42,13 @@ FLAC Relay focuses on verified, high-throughput lossless backends:
 
 ## 📡 API Contract & Endpoints
 
-All manifests strictly declare `"allowDownloads": 0` for direct streaming compatibility.
+All manifests declare `"allowDownloads": 1`. Compatible players can save direct audio files when the resolved stream supports file downloads.
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
 | `/` | `GET` | Audiophile web portal, link generator, gear diagnostic lab, and player |
 | `/tv` | `GET` | Lightweight client for Sony Bravia & legacy Vewd TV browsers |
-| `/manifest.json` | `GET` | Universal addon manifest contract (`id: com.bitchord.qobuz`, `allowDownloads: 0`) |
+| `/manifest.json` | `GET` | Universal addon manifest contract (`id: com.bitchord.qobuz`, `allowDownloads: 1`) |
 | `/u/:userSlug/manifest.json` | `GET` | Personal addon manifest |
 | `/search?q=...&quality=LOSSLESS` | `GET` | Races active lossless backends; returns normalized tracks with signed IDs |
 | `/stream/:id?quality=LOSSLESS` | `GET` | Resolves signed opaque track ID to direct playable HTTPS stream URL |
