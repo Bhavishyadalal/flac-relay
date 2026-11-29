@@ -1,6 +1,7 @@
 import type { Config } from '../config.js';
 import type { QobuzProvider, QobuzStream, QobuzTrack, Quality } from '../types.js';
 import { UpstreamError } from './http.js';
+import { isPreview } from '../normalize.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -21,7 +22,7 @@ export class QobuzDlProvider implements QobuzProvider {
     const body = await this.request('/api/download-music', { track_id: cleanId, quality: qualityId(quality) });
     const data = isRecord(body) && isRecord(body.data) ? body.data : undefined;
     const url = data && typeof data.url === 'string' ? data.url : undefined;
-    if (!url || !/^https:\/\//i.test(url)) return null;
+    if (!data || isPreview(data) || !url || !/^https:\/\//i.test(url)) return null;
     // The upstream endpoint returns only a URL. Do not infer codec, bitrate,
     // bit depth, Dolby, or encryption metadata that it did not provide.
     return { url, manifest: 'none', encrypted: false };

@@ -93,7 +93,11 @@ test('GET /stream rejects tampered signed id', async () => {
   assert.equal(res.statusCode, 404);
 });
 
-test('GET /stream opens a signed recording ID longer than 100 characters', async () => {
+test('GET /stream opens a signed recording ID longer than 100 characters', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    assert.equal(new URL(String(input)).pathname, '/track/12345');
+    return new Response(null, { status: 206 });
+  });
   const track = withRecordingHint({
     upstreamId: 'monochrome:12345',
     title: 'One Kiss (with Dua Lipa)',
@@ -291,7 +295,11 @@ test('Admin Console endpoints: auth, overview, provider toggling, and link revoc
   });
 });
 
-test('personal streaming remains uncapped across devices and IPs and honors revocation', async () => {
+test('personal streaming remains uncapped across devices and IPs and honors revocation', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    assert.equal(new URL(String(input)).pathname, '/track/123');
+    return new Response(null, { status: 206 });
+  });
   const claim = await app.inject({
     method: 'POST',
     url: '/api/user/claim-addon',

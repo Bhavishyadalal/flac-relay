@@ -1,6 +1,7 @@
 import type { Config } from '../config.js';
 import type { QobuzProvider, QobuzStream, QobuzTrack, Quality } from '../types.js';
 import { UpstreamError } from './http.js';
+import { isPreview } from '../normalize.js';
 
 type RecordValue = Record<string, unknown>;
 
@@ -17,7 +18,7 @@ export class RemoteAddonProvider implements QobuzProvider {
     const cleanId = trackId.includes(':') ? trackId.slice(trackId.lastIndexOf(':') + 1) : trackId;
     if (!/^[A-Za-z0-9_-]+$/.test(cleanId)) return null;
     const body = await this.request(`/stream/${encodeURIComponent(cleanId)}`, { quality, atmos });
-    if (!isRecord(body) || typeof body.url !== 'string' || !/^https:\/\//i.test(body.url)) return null;
+    if (!isRecord(body) || isPreview(body) || typeof body.url !== 'string' || !/^https:\/\//i.test(body.url)) return null;
     return {
       url: body.url,
       format: typeof body.format === 'string' ? body.format : (body.manifest === 'dash' ? 'dash' : undefined),

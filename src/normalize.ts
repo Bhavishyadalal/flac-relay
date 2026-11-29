@@ -34,8 +34,19 @@ export function normalizeTrack(track: QobuzTrack, secret?: string): PublicTrack 
   };
 }
 
+/** Treat an explicitly marked sample as unavailable for full-track playback. */
+export function isPreview(stream: Record<string, unknown>): boolean {
+  return stream.preview === true || stream.isPreview === true || stream.sample === true ||
+    (typeof stream.url === 'string' &&
+      (stream.url === stream.previewUrl || stream.url === stream.preview_url));
+}
+
 export function streamResponse(stream: QobuzStream, requested: Quality): QobuzStream {
-  if (!/^https:\/\//i.test(stream.url) || stream.encrypted === true) throw new Error('stream is not an openable HTTPS rendition');
+  if (isPreview({ ...stream })) throw new Error('provider returned a preview');
+  const url = new URL(stream.url);
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Error('stream is not an openable HTTPS rendition');
+  if (stream.encrypted === true) throw new Error('stream is not an openable HTTPS rendition');
   if (stream.manifest && !['none', 'hls', 'dash'].includes(stream.manifest)) throw new Error('unsupported manifest type');
   return { ...stream, format: stream.format?.toLowerCase(), quality: stream.quality ?? requested };
 }

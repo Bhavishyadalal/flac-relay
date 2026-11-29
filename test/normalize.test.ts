@@ -31,3 +31,27 @@ test('rejects encrypted or non-HTTPS streams', () => {
   assert.throws(() => streamResponse({ url: 'https://cdn.example/a.flac', encrypted: true }, 'LOSSLESS'));
   assert.throws(() => streamResponse({ url: 'http://cdn.example/a.flac' }, 'LOSSLESS'));
 });
+
+test('rejects an explicitly marked preview without rejecting short recordings', () => {
+  const stream = { url: 'https://cdn.example/track.flac' };
+  assert.throws(() => streamResponse({ ...stream, ...{ preview: true } }, 'LOSSLESS'), /preview/);
+  assert.throws(() => streamResponse({ ...stream, ...{ preview_url: stream.url } }, 'LOSSLESS'), /preview/);
+  assert.equal(streamResponse(stream, 'LOSSLESS').url, stream.url);
+});
+
+test('Monochrome refuses unavailable audio before reporting a stream', async (t) => {
+  const { MonochromeProvider } = await import('../src/providers/monochrome.js');
+  const provider = new MonochromeProvider({
+    monochromeBaseUrl: 'https://audio.example',
+    requestTimeoutMs: 2_000,
+  } as import('../src/config.js').Config);
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, request) => {
+    assert.equal(String(url), 'https://audio.example/track/123');
+    assert.equal(request?.redirect, 'manual');
+    assert.equal(new Headers(request?.headers).get('range'), 'bytes=0-0');
+    return new Response(null, { status: 403 });
+  });
+  assert.equal(await provider.getStream('123', 'LOSSLESS', 'auto'), null);
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 206 }));
+  assert.equal((await provider.getStream('123', 'LOSSLESS', 'auto'))?.url, 'https://audio.example/track/123');
+});

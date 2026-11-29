@@ -16,8 +16,23 @@ export class MonochromeProvider implements QobuzProvider {
   async getStream(trackId: string, _quality: Quality, _atmos: string): Promise<QobuzStream | null> {
     const cleanId = trackId.includes(':') ? trackId.slice(trackId.lastIndexOf(':') + 1) : trackId;
     if (!/^[A-Za-z0-9_-]+$/.test(cleanId)) return null;
+    const url = new URL(`/track/${encodeURIComponent(cleanId)}`, this.baseUrl());
+    // The catalog supplies a track ID, so an audio URL can be constructed even
+    // when the configured origin refuses that track. Check the origin only.
+    const response = await fetch(url, {
+      headers: { range: 'bytes=0-0' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Math.min(this.config.requestTimeoutMs, 2_000)),
+    }).catch(() => { throw new UpstreamError(503, 'Audio origin temporarily unavailable'); });
+    void response.body?.cancel().catch(() => undefined);
+    if ([401, 403, 404, 410].includes(response.status)) return null;
+    const redirects = [301, 302, 303, 307, 308];
+    const redirected = redirects.includes(response.status) && response.headers.has('location');
+    if (!response.ok && !redirected) throw new UpstreamError(503, 'Audio origin temporarily unavailable');
+    const mime = response.headers.get('content-type')?.toLowerCase();
+    if (response.ok && (mime?.startsWith('text/') || mime?.startsWith('application/json'))) return null;
     return {
-      url: new URL(`/track/${encodeURIComponent(cleanId)}`, this.baseUrl()).toString(),
+      url: url.toString(),
       format: 'flac', quality: 'LOSSLESS', manifest: 'none', encrypted: false,
     };
   }
