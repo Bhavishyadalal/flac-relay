@@ -5,7 +5,7 @@ import type { QobuzProvider, QobuzStream, QobuzTrack, Quality } from '../types.j
 import { UpstreamError } from './http.js';
 
 const HintPrefix = 'recording:';
-const PrimaryHeadStartMs = 1_500;
+const PrimaryHeadStartMs = 600;
 const StreamDeadlineMs = 6_000;
 const SearchDeadlineMs = 5_500;
 
