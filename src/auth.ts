@@ -31,7 +31,8 @@ export function verifyAuthToken(token: string | undefined, secret: string): Auth
     }
     const jsonStr = Buffer.from(payloadBase64, 'base64url').toString('utf8');
     const session = JSON.parse(jsonStr) as AuthSession;
-    if (!session || !session.id || !session.email) return null;
+    if (!session || !session.id || !session.email || !Number.isFinite(session.createdAt) ||
+        session.createdAt > Date.now() + 60_000 || Date.now() - session.createdAt >= 30 * 24 * 60 * 60 * 1000) return null;
     return session;
   } catch {
     return null;

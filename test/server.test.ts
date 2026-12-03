@@ -117,7 +117,8 @@ test('GET /api/auth/config returns Supabase config', async () => {
   assert.equal(res.statusCode, 200);
   const data = JSON.parse(res.payload);
   assert.ok(data.supabaseUrl);
-  assert.ok(data.supabaseKey);
+  assert.equal(typeof data.supabaseKey, 'string');
+  assert.equal(data.supabaseKey, '', 'Non-public fixture key must not be exposed');
 });
 
 test('POST /api/user/claim-addon enforces anti-sybil and sets __rz_tracker cookie', async () => {

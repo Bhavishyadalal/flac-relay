@@ -1,24 +1,39 @@
 import { readFileSync } from 'node:fs';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Config } from './config.js';
 import type { AddonDatabase } from './db.js';
 import type { RacingProvider, DynamicSource } from './providers/racing.js';
 import { RemoteAddonProvider } from './providers/remote-addon.js';
 
-export function generateAdminToken(config: Config): string {
-  return createHmac('sha256', config.idSecret)
-    .update(`admin_auth_session:${config.adminPassword}`)
-    .digest('hex');
+// Administrative sessions deliberately expire on restart. Only active, bounded sessions are accepted.
+const adminSessions = new Map<string, number>();
+const ADMIN_SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
+export function generateAdminToken(_config: Config): string {
+  const now = Date.now();
+  for (const [token, expires] of adminSessions) if (expires <= now) adminSessions.delete(token);
+  while (adminSessions.size >= 256) {
+    const oldest = adminSessions.keys().next().value;
+    if (oldest === undefined) break;
+    adminSessions.delete(oldest);
+  }
+  const token = randomBytes(32).toString('hex');
+  adminSessions.set(token, now + ADMIN_SESSION_TTL);
+  return token;
+}
+
+export function revokeAdminToken(token: string | undefined): void {
+  if (token) adminSessions.delete(token);
 }
 
 export function verifyAdminToken(token: string | undefined, config: Config): boolean {
   if (!token || !config.adminPassword) return false;
-  const expected = generateAdminToken(config);
-  try {
-    return timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(expected, 'hex'));
-  } catch {
+  const expires = adminSessions.get(token);
+  if (expires === undefined) return false;
+  if (expires <= Date.now()) {
+    adminSessions.delete(token);
     return false;
   }
+  return true;
 }
 
 export function verifyAdminPassword(candidate: string | undefined, config: Config): boolean {

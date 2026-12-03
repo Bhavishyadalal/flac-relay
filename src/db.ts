@@ -108,7 +108,8 @@ export class AddonDatabase {
     try {
       const { data: { user }, error } = await this.queryWithTimeout(this.client!.auth.getUser(token));
       if (error || !user || !user.email) {
-        if (error) this.tripCircuit();
+        // Invalid credentials are not evidence that the database is down.
+        if (error && typeof error.status === 'number' && error.status >= 500) this.tripCircuit();
         return null;
       }
       this.markHealthy();

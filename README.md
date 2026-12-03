@@ -207,3 +207,8 @@ Use **Admin → Import Addon** to register a compatible manifest. Imports stored
 ## 📄 License
 
 GPL-3.0 © [KATx-dev](https://github.com/KATx-dev)
+
+
+## Maintenance and privacy
+
+The web portal no longer collects hardware fingerprints or restores cleared cookies from persistent browser storage. Older client request fields remain accepted for compatibility pending migration. Administrative sessions expire after seven days and are invalidated on logout or restart. Configure a stable, private `QOBUZ_ID_SECRET` and a strong `ADMIN_PASSWORD` in the hosting dashboard; never put secret Supabase keys in browser configuration. `/health` reports process liveness, not streaming readiness. Missing latency measurements are reported as unknown. In-memory database fallback is not durable and should not be used as the only store for important records. Existing public addon and health URLs are unchanged.

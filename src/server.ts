@@ -16,6 +16,7 @@ import { RemoteAddonProvider } from './providers/remote-addon.js';
 import {
   generateAdminToken,
   verifyAdminToken,
+  revokeAdminToken,
   verifyAdminPassword,
   benchmarkAndVerifyAddon,
   renderAdminHtml,
@@ -131,18 +132,15 @@ app.get('/api/telemetry', async () => {
   const sources = ('getSources' in (racingEngine as any) ? (racingEngine as RacingProvider).getSources() : []).map(s => ({
     name: s.name,
     route: s.id === 'monochrome' ? '/c' : s.id === 'instable' ? '/f' : `/ext/${s.id}`,
-    status: s.enabled !== false ? 'operational' : 'disabled',
+    status: s.enabled === false ? 'disabled' : 'unknown',
     quality: s.id === 'monochrome' ? '24-bit / 192 kHz FLAC' : 'FLAC Lossless',
-    latency: s.lastLatencyMs ?? (s.id === 'monochrome' ? 310 : 380),
+    latency: s.lastLatencyMs ?? null,
   }));
 
   return {
     status: 'operational',
     timestamp: Date.now(),
-    sources: sources.length > 0 ? sources : [
-      { name: 'Monochrome Lossless Core', route: '/c', status: 'operational', quality: '24-bit / 192 kHz FLAC', latency: 310 },
-      { name: 'Arcod Lossless Core', route: '/f', status: 'operational', quality: 'FLAC Lossless', latency: 380 },
-    ],
+    sources,
   };
 });
 
@@ -172,9 +170,17 @@ function resolveTracker(cookieValue?: string, zombieValue?: string, headerZombie
   return randomBytes(24).toString('hex');
 }
 
+// Never return a service-role or unknown credential to a browser.
+function publicSupabaseKey(key: string): string {
+  if (key.startsWith('sb_publishable_')) return key;
+  try {
+    const payload = JSON.parse(Buffer.from(key.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return payload.role === 'anon' ? key : '';
+  } catch { return ''; }
+}
 app.get('/api/auth/config', async () => ({
   supabaseUrl: config.supabaseUrl,
-  supabaseKey: config.supabaseKey,
+  supabaseKey: publicSupabaseKey(config.supabaseKey),
   providers: {
     google: Boolean(config.googleClientId && config.googleClientSecret),
     discord: Boolean(config.discordClientId && config.discordClientSecret),
@@ -467,11 +473,22 @@ app.post<{ Body?: { email?: string; customSlug?: string; zombieTracker?: string;
 
 app.get('/admin', async (_request, reply) => reply.type('text/html; charset=utf-8').send(renderAdminHtml()));
 
+const adminLoginAttempts = new Map<string, { count: number; until: number }>();
 app.post<{ Body?: { password?: string } }>('/api/admin/login', async (request, reply) => {
+  const now = Date.now();
+  for (const [key, value] of adminLoginAttempts) if (value.until <= now) adminLoginAttempts.delete(key);
+  const key = request.ip;
+  const attempt = adminLoginAttempts.get(key) ?? { count: 0, until: now + 60_000 };
+  if (attempt.count >= 10 || (!adminLoginAttempts.has(key) && adminLoginAttempts.size >= 4096)) {
+    return reply.header('Retry-After', '60').code(429).send({ ok: false, error: 'Too many login attempts. Try again shortly.' });
+  }
+  attempt.count++;
+  adminLoginAttempts.set(key, attempt);
   const password = request.body?.password;
   if (!verifyAdminPassword(password, config)) {
     return reply.code(401).send({ ok: false, error: 'Invalid master administrative key' });
   }
+  adminLoginAttempts.delete(key);
   const token = generateAdminToken(config);
   reply.setCookie('__rz_admin_session', token, {
     path: '/',
@@ -483,7 +500,9 @@ app.post<{ Body?: { password?: string } }>('/api/admin/login', async (request, r
   return reply.send({ ok: true, token });
 });
 
-app.post('/api/admin/logout', async (_request, reply) => {
+app.post('/api/admin/logout', async (request, reply) => {
+  revokeAdminToken(request.cookies['__rz_admin_session']);
+  if (request.headers.authorization?.startsWith('Bearer ')) revokeAdminToken(request.headers.authorization.slice(7).trim());
   reply.clearCookie('__rz_admin_session', { path: '/' });
   return reply.send({ ok: true });
 });
