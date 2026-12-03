@@ -2,43 +2,27 @@
 
 Based on [ReZenOnance by KATx-dev](https://github.com/KATx-dev/ReZenOnance).
 
-> **Universal Studio-Grade Lossless Music Aggregator & Addon Gateway**
+> **Multi-provider music addon gateway · Pippo ecosystem**
 
-**FLAC Relay** aggregates verified high-resolution FLAC streams (up to **24-bit / 192 kHz**) into a unified, high-performance lossless music addon compatible with **Mochy**, **Metrofuse**, **EchoMusic**, and custom players. It operates in a dual-distribution architecture:
+**FLAC Relay** is a TypeScript/Fastify gateway maintained for Pippo and compatible music players. It searches configured external providers, normalizes recording metadata and resolves playable links. Audio format, resolution and availability depend on the selected authorized source; the service does not guarantee high-resolution output.
 
-1. **Hosted Web Portal & Gateway**: A modern, glassmorphic audiophile hub providing live provider health telemetry, an interactive hardware & gear diagnostic lab, an in-browser lossless player with real-time frequency visualizer, and personal addon endpoints (`/u/:userSlug/manifest.json`).
-2. **Standalone Community Release**: A plug-and-play, zero-database, zero-auth Node.js deployment for self-hosters on Docker, Vercel, Railway, or home servers.
-
----
-
-## ✨ Key Features
-
-- **Genuine 24-Bit / 192 kHz FLAC**: Direct edge delivery via Akamai CDN and lossless core APIs with zero transcoding loss.
-- **Sub-Second Provider Racing**: The multi-source racing engine queries verified operational backends concurrently and resolves the fastest usable result.
-- **Personal Gateway Endpoints**: Users generate isolated addon URLs (`/u/:userSlug/manifest.json`) with customizable aliases and instant QR code generation for Android TV and mobile scanning.
-- **Enterprise Anti-Abuse & Hardware Guard**:
-  - **Self-Healing Zombie Vault**: Triple-storage identity synchronization across Cookies, `localStorage`, and `IndexedDB` that auto-resurrects cleared cookies.
-  - **Hardware & Canvas Fingerprinting**: WebGL GPU signature and 2D canvas sub-pixel rasterization hash that enforces a 1-addon policy even in Incognito mode.
-  - **Disposable Email Blacklist**: Rejects burner email domains to enforce authentic accounts.
-- **Lossless Audio & Gear Diagnostic Lab**: Browser-based Web Audio API suite that audits your DAC clock, detects lossy Bluetooth compression bottlenecks (SBC/AAC @ 256kbps), and conducts 32 Hz sub-bass, 17.5 kHz treble air, and -45 dBFS noise floor acoustic tests.
-- **Legacy TV Support**: Preserved lightweight, CSS3-minimal interface at `/tv` specifically optimized for older Sony Bravia / Vewd TV browsers.
+1. **Hosted Web Portal & Gateway**: Web player, provider configuration, browser audio tools and personal addon management. Telemetry describes configured sources and recorded measurements, not continuous upstream health.
+2. **Self-hosted service**: Node.js/Docker deployment with optional database and authentication configuration.
 
 ---
 
-## 🛰️ Active Providers & Telemetry
+## Features
 
-FLAC Relay focuses on verified, high-throughput lossless backends:
+- **Provider resolution:** concurrent lookups, bounded caching and recording matching; quality and response times depend on upstream availability.
+- **Personal addon links:** account-associated links and an optional admin dashboard. Keep personal links private.
+- **Browser audio tools:** playback and illustrative diagnostics; they cannot verify physical DAC output, negotiated Bluetooth codec or bit-perfect delivery.
+- **Compatibility:** existing Pippo module contract and legacy TV interface.
 
-| Provider | Route | Delivery Protocol | Audio Fidelity | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **Monochrome Lossless Core** | `/c` | Direct FLAC Stream API | **24-bit / 192 kHz FLAC** | `Operational` |
-| **Lossless Core Source** (Arcod) | `/f` | Direct Stream API | **FLAC Lossless** | `Operational` |
-| **Lossless Alternate** | `/e` | Remote Addon Proxy | DASH / FLAC | `Standby` |
-| **Legacy Source** | `/a` | Remote Addon Proxy | FLAC / MP3 | `Standby` |
+## Provider architecture
 
-*Inactive/dead legacy upstreams are excluded from the default racing loop to guarantee sub-500ms search latency.*
+The default multi-provider engine registers Monochrome and Arcod/Instable. Other built-in adapters and administrator-configured compatible sources are available separately. Configured does not mean reachable; the API returns unknown when live status has not been measured. Missing latency is null, not an estimated speed. Source resolution typically returns an external audio URL instead of transferring the full audio file through this service.
 
----
+Use only sources you are authorized to access. This project is independent of external music providers.
 
 ## 📡 API Contract & Endpoints
 
@@ -54,23 +38,14 @@ All manifests declare `"allowDownloads": 1`. Compatible players can save direct 
 | `/stream/:id?quality=LOSSLESS` | `GET` | Resolves signed opaque track ID to direct playable HTTPS stream URL |
 | `/admin` | `GET` | Master Admin Console (user endpoint revocation & provider management) |
 | `/api/admin/*` | `POST/GET` | Administrative management APIs (protected by master key) |
-| `/api/telemetry` | `GET` | Real-time upstream health status, latencies, and route availability |
-| `/health` | `GET` | Health check endpoint returning `{ ok: true }` |
+| `/api/telemetry` | `GET` | Configured source status and measured latency, when available |
+| `/health` | `GET` | Uncached process liveness check returning `{ ok: true }` |
 
 ---
 
-## 🎧 Lossless Audio & Gear Diagnostic Lab
+## Browser Audio Lab
 
-Located on the home portal (`#hardware-lab`), this interactive tool helps users verify whether their physical hardware can genuinely reproduce lossless audio:
-
-1. **System & DAC Probe**: Evaluates browser audio engine clock rate (44.1 kHz, 48 kHz, 96 kHz, or 192 kHz) and native FLAC decoder support.
-2. **Bluetooth Bottleneck Detector**: Flags wireless headsets operating on lossy codecs (SBC/AAC @ ~256 kbps), alerting the user that 24-bit FLAC is being downsampled over the air.
-3. **Sub-Bass Extension (32 Hz)**: Generates a calibrated 32 Hz sine tone to evaluate low-frequency driver linearity vs. housing rattling and harmonic distortion.
-4. **High-Frequency Air (17.5 kHz)**: Checks for clean ultrasonic air extension vs. reconstruction aliasing or Bluetooth low-pass brickwall filter cutoffs.
-5. **Micro-Dynamics & Noise Floor (-45 dBFS)**: Tests DAC signal-to-noise ratio and background static floor as quiet notes decay into silence.
-6. **Verdict & Recommendations**: Provides an overall Grade (Studio Ready vs. Lossy Bottleneck Warning) with clear hardware recommendations.
-
----
+Browser audio sample-rate and device-label information are indicative only. The browser cannot reliably determine the physical output sample rate, negotiated Bluetooth codec, DAC clock or bit-perfect playback. Existing interface estimates are not laboratory measurements. An Audio Lab UI accuracy review remains open.
 
 ## 🚀 Quick Start & Local Development
 
@@ -128,7 +103,7 @@ DISCORD_CLIENT_ID=your-discord-client-id
 DISCORD_CLIENT_SECRET=your-discord-client-secret
 APP_BASE_URL=https://your-service.onrender.com
 
-# Database Settings (Optional - Seamless In-Memory Fallback if Supabase is Offline)
+# Database settings (optional; in-memory fallback is not durable)
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-supabase-key
 DISABLE_SUPABASE=false
@@ -158,7 +133,7 @@ Users can copy their private addon manifest URL or scan the dynamic QR code dire
 
 ## 🔑 Authentication & Zero-Friction Access
 
-FLAC Relay does not depend on external authentication services and offers three flexible options:
+FLAC Relay supports guest sessions and optional OAuth/account integrations:
 1. **Instant Access (Skip Login)**: 1-click guest onboarding. Users can generate, customize, and copy personal addon URLs without signing in or providing an email address.
 2. **Direct Google OAuth**: Sign in directly with Google (`/api/auth/google/login`). Uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Callback: `https://<domain>/api/auth/google/callback`.
 3. **Direct Discord OAuth**: Sign in directly with Discord (`/api/auth/discord/login`). Uses `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Callback: `https://<domain>/api/auth/discord/callback`.
@@ -166,49 +141,22 @@ FLAC Relay does not depend on external authentication services and offers three 
 
 ---
 
-## 🔒 Security & Anti-Abuse Architecture
+## Security, privacy and persistence
 
-FLAC Relay implements an enterprise-grade, multi-layered anti-abuse and security architecture to protect upstream lossless providers, ensure fair distribution, and stop sybil endpoint minting:
+The December 3, 2026 maintenance commit introduced server-side user token expiration, bounded administrative sessions, logout invalidation, login rate limiting, and safer exposure of public Supabase configuration. Administrative sessions expire after seven days and are lost on process restart.
 
-### 1. 🧟 Self-Healing Zombie Vault (Multi-Storage Cross-Sync)
-Traditional cookies can be wiped with a single click. FLAC Relay uses a self-healing client vault that mirrors tracking tokens across three independent browser storage engines:
-- **`HttpOnly` Cookie** (`__rz_tracker`, 1-year expiration, `SameSite=Lax`, `Secure`)
-- **`localStorage`** (`__rz_vault_token`)
-- **`IndexedDB`** (`rz_security_vault` / `identity` store)
+The current web portal no longer collects hardware fingerprints or restores cleared cookies from persistent browser storage. Older client-supplied tracker and fingerprint fields remain supported on the server for compatibility; full retirement and database cleanup have not been completed. Normal first-party cookie behavior remains. Treat account records and personal addon links as private.
 
-**Resurrection Flow**: If a visitor clears their cookies or uses a privacy extension, the client immediately detects the missing cookie on page load, retrieves the persistent vault token from `IndexedDB` or `localStorage`, and delivers an `X-Zombie-Tracker` header. The server verifies the token and **automatically resurrects the `__rz_tracker` cookie**.
+Set a strong, stable `QOBUZ_ID_SECRET` and a unique `ADMIN_PASSWORD` in the host's environment. If the signing secret is not configured, the process-generated fallback changes on restart; do not casually rotate a configured secret. Keep privileged Supabase keys on the server. In-memory fallback records and provider changes may disappear on restart and do not guarantee database consistency.
 
-### 2. 🖥️ Hardware, WebGL & Canvas Fingerprinting *(Incognito Defense)*
-To block users who bypass storage entirely via Incognito mode or multi-profile browsers, FLAC Relay extracts a client-side SHA-256 hardware signature without relying on persistent storage:
-- **Canvas 2D Engine**: Evaluates GPU sub-pixel antialiasing and emoji font engine rasterization quirks.
-- **WebGL GPU Signature**: Unmasked GPU vendor and driver renderer strings via `WEBGL_debug_renderer_info`.
-- **System Metrics**: CPU hardware concurrency (`navigator.hardwareConcurrency`), screen dimensions, color depth, and system timezone.
+## Deployment and maintenance status
 
-The computed 64-character hex signature is verified in Supabase upon addon claim. If the physical machine already minted an addon under another email, the server immediately triggers an HTTP 403 `SYBIL_DETECTED` wall.
+December 3, 2026 source maintenance: [4f24035](https://github.com/Bhavishyadalal/flac-relay/commit/4f240357e49ac6b3f04926eadc1688d55a1a9add). The owner reported a successful Render deployment. Existing module contracts were retained. The service has not been independently playback-tested in this pass. Database consistency, persistent signing configuration verification, complete legacy tracking retirement, and Audio Lab accuracy remain review items.
 
-### 3. 🛡️ Authenticated Account Binding & Disposable Email Filter
-- **Supabase Auth**: Users authenticate via Google OAuth or 6-digit email OTP.
-- **Burner Email Shield**: Blocks disposable email providers (`tempmail`, `10minutemail`, `mailinator`, `guerrillamail`, `yopmail`, `throwawaymail`, etc.) to prevent automated burner account generation.
-- **Single-Addon Account Association**: Each verified email or Google account is bound to a single addon endpoint in Postgres.
-
-### 4. Playback and provider settings
-
-FLAC Relay delivers direct provider URLs and applies no song-count, concurrent-device, or unique-IP playback caps. Administrators can still revoke a personal link, and upstream providers may apply their own restrictions.
-
-Use **Admin → Import Addon** to register a compatible manifest. Imports stored in Supabase survive restarts. Without Supabase, imports added from the admin panel are in memory for the current process.
-
-### 5. 🔐 Cryptographic Privacy & ID Signing
-- **Opaque Signed IDs**: Track identifiers are cryptographically signed with HMAC-SHA256 (`qobuz_...`) to prevent parameter tampering and brute-force ID guessing.
-- **Stateless Privacy**: Upstream authorization tokens, private backend URLs, and cookies are never leaked to public manifests or client logs.
-- **Strict Media Validation**: Only valid HTTPS streaming renditions with verified FLAC/DASH containers are returned; unencrypted or malformed URLs are rejected.
-
----
+The existing cron health request checks liveness only; it cannot guarantee uptime or persistence. Keep upstream attribution and authorization requirements intact.
 
 ## 📄 License
 
 GPL-3.0 © [KATx-dev](https://github.com/KATx-dev)
 
 
-## Maintenance and privacy
-
-The web portal no longer collects hardware fingerprints or restores cleared cookies from persistent browser storage. Older client request fields remain accepted for compatibility pending migration. Administrative sessions expire after seven days and are invalidated on logout or restart. Configure a stable, private `QOBUZ_ID_SECRET` and a strong `ADMIN_PASSWORD` in the hosting dashboard; never put secret Supabase keys in browser configuration. `/health` reports process liveness, not streaming readiness. Missing latency measurements are reported as unknown. In-memory database fallback is not durable and should not be used as the only store for important records. Existing public addon and health URLs are unchanged.
