@@ -17,20 +17,51 @@ export class MonochromeProvider implements QobuzProvider {
     const cleanId = trackId.includes(':') ? trackId.slice(trackId.lastIndexOf(':') + 1) : trackId;
     if (!/^[A-Za-z0-9_-]+$/.test(cleanId)) return null;
     const url = new URL(`/track/${encodeURIComponent(cleanId)}`, this.baseUrl());
-    // The catalog supplies a track ID, so an audio URL can be constructed even
-    // when the configured origin refuses that track. Check the origin only.
-    const response = await fetch(url, {
-      headers: { range: 'bytes=0-0' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(Math.min(this.config.requestTimeoutMs, 2_000)),
-    }).catch(() => { throw new UpstreamError(503, 'Audio origin temporarily unavailable'); });
-    void response.body?.cancel().catch(() => undefined);
-    if ([401, 403, 404, 410].includes(response.status)) return null;
-    const redirects = [301, 302, 303, 307, 308];
-    const redirected = redirects.includes(response.status) && response.headers.has('location');
-    if (!response.ok && !redirected) throw new UpstreamError(503, 'Audio origin temporarily unavailable');
-    const mime = response.headers.get('content-type')?.toLowerCase();
-    if (response.ok && (mime?.startsWith('text/') || mime?.startsWith('application/json'))) return null;
+    // Probe only the configured origin. Never fetch arbitrary redirect destinations
+    // from the server or forward credentials to another host.
+    const signal = AbortSignal.timeout(Math.min(this.config.requestTimeoutMs, 2_000));
+    let target = url;
+    for (let hop = 0; ; hop++) {
+      const response = await fetch(target, {
+        headers: { range: 'bytes=0-0' },
+        redirect: 'manual',
+        signal,
+      }).catch(() => { throw new UpstreamError(503, 'Audio origin temporarily unavailable'); });
+      void response.body?.cancel().catch(() => undefined);
+      if ([404, 410].includes(response.status)) return null;
+      if ([401, 403].includes(response.status)) {
+        throw new UpstreamError(response.status, 'Audio origin denied access');
+      }
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        if (!location || hop >= 3) throw new UpstreamError(502, 'Invalid audio redirect');
+        let next: URL;
+        try { next = new URL(location, target); }
+        catch { throw new UpstreamError(502, 'Invalid audio redirect'); }
+        if (next.protocol !== 'https:' || next.username || next.password || next.href === target.href) {
+          throw new UpstreamError(502, 'Invalid audio redirect');
+        }
+        // A valid cross-origin redirect is still unverified by Relay. Preserve the
+        // original URL and let the authorized client handle the normal redirect.
+        if (next.origin !== url.origin) break;
+        target = next;
+        continue;
+      }
+      if (response.status !== 200 && response.status !== 206) {
+        throw new UpstreamError(503, 'Audio origin returned HTTP ' + response.status);
+      }
+      const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+      if (mime && !mime.startsWith('audio/') && !['application/octet-stream', 'application/flac', 'application/x-flac', 'binary/octet-stream'].includes(mime)) {
+        throw new UpstreamError(502, 'Audio origin returned a non-audio response');
+      }
+      if (response.headers.get('content-length') === '0') {
+        throw new UpstreamError(502, 'Audio origin returned an empty response');
+      }
+      if (response.status === 206 && !/^bytes 0-0\/(?:[1-9]\d*|\*)$/i.test(response.headers.get('content-range') ?? '')) {
+        throw new UpstreamError(502, 'Audio origin returned an invalid range response');
+      }
+      break;
+    }
     return {
       url: url.toString(),
       format: 'flac', quality: 'LOSSLESS', manifest: 'none', encrypted: false,
