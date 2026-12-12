@@ -97,10 +97,11 @@ export class RacingProvider implements QobuzProvider {
     }));
   }
 
-  async getStream(trackId: string, quality: Quality, atmos: string): Promise<QobuzStream | null> {
+  async getStream(trackId: string, quality: Quality, atmos: string, rejectedRoute?: string): Promise<QobuzStream | null> {
     const active = this.sources.filter(source => source.enabled !== false);
     return resolvePlayback(trackId, quality, atmos, active, source =>
       this.sources.some(current => current.id === source.id && current.provider === source.provider && current.enabled !== false),
+      rejectedRoute,
     );
   }
 }

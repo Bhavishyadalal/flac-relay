@@ -125,6 +125,9 @@ app.get('/', async (_request, reply) => reply.type('text/html; charset=utf-8').s
 app.get('/tv', async (_request, reply) => reply.type('text/html; charset=utf-8').send(legacyTvPage));
 app.get('/health', async (_request, reply) => {
   reply.header('Cache-Control', 'no-store');
+  const revision = process.env.RENDER_GIT_COMMIT;
+  if (revision && /^[0-9a-f]{40}$/i.test(revision)) reply.header('X-Relay-Revision', revision);
+  reply.header('X-Relay-Route-Retry', '1');
   return { ok: true };
 });
 
@@ -697,7 +700,7 @@ function registerAddon(prefix: string, provider: QobuzProvider, manifest: { id: 
     }
   });
 
-  app.get<{ Params: { id: string; userSlug?: string }; Querystring: { quality?: string; atmos?: string } }>(route('/stream/:id'), async (request, reply) => {
+  app.get<{ Params: { id: string; userSlug?: string }; Querystring: { quality?: string; atmos?: string; rejectedRoute?: string } }>(route('/stream/:id'), async (request, reply) => {
     const slug = request.params.userSlug;
     if (slug && (await db.getAddonBySlug(slug))?.is_revoked) {
       return reply.code(403).send({ error: 'This addon link has been revoked.' });
@@ -708,8 +711,14 @@ function registerAddon(prefix: string, provider: QobuzProvider, manifest: { id: 
     if (!/^qobuz_[A-Za-z0-9_-]{10,1024}$/.test(id)) throw notFound('track not found');
     const upstreamId = upstreamIdFromPublicId(id, config.idSecret);
     if (!upstreamId) throw notFound('track not available');
-    const key = JSON.stringify([upstreamId, quality, atmos]);
-    const stream = await streamRequests.run(key, () => provider.getStream(upstreamId, quality, atmos));
+    const rejectedRoute = request.query.rejectedRoute;
+    if (rejectedRoute !== undefined && (typeof rejectedRoute !== 'string' || !/^[a-f0-9]{32}$/.test(rejectedRoute))) {
+      throw badRequest('Invalid rejected route');
+    }
+    const key = JSON.stringify([upstreamId, quality, atmos, rejectedRoute]);
+    const stream = await streamRequests.run(key, () => provider instanceof RacingProvider
+      ? provider.getStream(upstreamId, quality, atmos, rejectedRoute)
+      : provider.getStream(upstreamId, quality, atmos));
     if (!stream) throw notFound('track not available');
     try { return reply.header('Cache-Control', 'private, no-store').send(streamResponse(stream, quality)); }
     catch { throw notFound('track has no playable rendition'); }

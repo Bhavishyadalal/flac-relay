@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { streamResponse } from '../normalize.js';
@@ -142,10 +143,17 @@ export async function resolvePlayback(
   atmos: string,
   sources: PlaybackSource[],
   isActive: (source: PlaybackSource) => boolean,
+  rejectedRoute?: string,
 ): Promise<QobuzStream | null> {
   const route = decodeRoute(trackId);
   if (!route) return null;
   const deadline = performance.now() + StreamDeadlineMs;
+
+  // A client may discover an authorization failure only when opening the audio.
+  // Scope its retry to this catalog result, without sending a signed audio URL back.
+  function routeKey(source: PlaybackSource): string {
+    return createHash('sha256').update(JSON.stringify([trackId, source.id])).digest('hex').slice(0, 32);
+  }
 
   async function open(source: PlaybackSource, id: string, alternate: boolean): Promise<Attempt> {
     if (!isActive(source)) return noStream;
@@ -153,7 +161,9 @@ export async function resolvePlayback(
       const stream = await source.provider.getStream(id, quality, atmos);
       if (!stream || !isActive(source)) return noStream;
       if (alternate && quality === 'LOSSLESS' && !isLossless(stream)) return noStream;
-      return { stream: streamResponse(stream, quality), unavailable: false };
+      const playable = streamResponse(stream, quality);
+      if (route?.recording) playable.relayRoute = routeKey(source);
+      return { stream: playable, unavailable: false };
     } catch (error) {
       if (error instanceof UpstreamError && error.status === 404) return noStream;
       return { stream: null, unavailable: true };
@@ -162,9 +172,10 @@ export async function resolvePlayback(
 
   const primarySource = sources.find(source => source.id === route.sourceId)
     ?? sources.find(source => source.name === route.sourceId);
-  const primary = primarySource ? open(primarySource, route.id, false) : Promise.resolve(noStream);
+  const primary = primarySource && routeKey(primarySource) !== rejectedRoute
+    ? open(primarySource, route.id, false) : Promise.resolve(noStream);
   const recording = route.recording;
-  const alternatives = recording ? sources.filter(source => source !== primarySource) : [];
+  const alternatives = recording ? sources.filter(source => source !== primarySource && routeKey(source) !== rejectedRoute) : [];
   if (recording && alternatives.length > 0) {
     const quick = await within(primary, PrimaryHeadStartMs);
     if (quick?.stream) return quick.stream;

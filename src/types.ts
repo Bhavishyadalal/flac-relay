@@ -14,6 +14,7 @@ export interface QobuzTrack {
 }
 
 export interface QobuzStream {
+  relayRoute?: string;
   url: string;
   format?: string;
   quality?: string;
